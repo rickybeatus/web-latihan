@@ -1,9 +1,11 @@
-name: Deploy ke GitHub Pages
+name: CI/CD Website
 
 on:
   push:
     branches: [main]
-  workflow_dispatch:        # tombol jalankan manual di tab Actions
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -11,34 +13,42 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: cicd-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build:
+  # ===== CI: dijalankan di push DAN pull request =====
+  test:
     runs-on: ubuntu-latest
     steps:
       - name: Ambil kode
         uses: actions/checkout@v6
 
-      - name: Cek file index.html ada
+      - name: Cek file wajib ada
         run: test -f public/index.html
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
+      - name: Validasi HTML
+        run: npx --yes htmlhint "public/**/*.html"
 
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v4
+  # ===== CD: hanya saat push ke main =====
+  build:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: public
 
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy ke GitHub Pages
-        id: deployment
+      - id: deployment
         uses: actions/deploy-pages@v4
